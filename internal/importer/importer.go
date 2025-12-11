@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"photo-import/internal/exifutil"
@@ -15,6 +17,8 @@ type Options struct {
 	Dst      string
 	DryRun   bool
 	Parallel int
+	Event    string
+	Eject    bool
 }
 
 func Run(opt Options) error {
@@ -49,11 +53,16 @@ func Run(opt Options) error {
 				ts = info.ModTime()
 			}
 
+			dirName := ts.Format("02")
+			if opt.Event != "" {
+				dirName += "_" + opt.Event
+			}
+
 			outDir := filepath.Join(
 				opt.Dst,
 				ts.Format("2006"),
 				ts.Format("01"),
-				ts.Format("02"),
+				dirName,
 			)
 
 			outPath := filepath.Join(outDir, name)
@@ -84,7 +93,39 @@ func Run(opt Options) error {
 	}
 
 	wg.Wait()
+
+	// ---- EJECT 処理 ----
+	if opt.Eject {
+		vol := detectVolumeRoot(opt.Src)
+		if vol != "" {
+			fmt.Printf("[EJECT] %s をイジェクトします...\n", vol)
+			if err := ejectVolume(vol); err != nil {
+				fmt.Printf("[WARN] イジェクト失敗: %v\n", err)
+			}
+		} else {
+			fmt.Printf("[WARN] ボリュームを特定できません: %s\n", opt.Src)
+		}
+	}
+
 	return firstErr
+}
+
+// ---- Utility ----
+
+func detectVolumeRoot(src string) string {
+	parts := strings.Split(src, "/")
+	// /Volumes/SDCARD/DCIM → /Volumes/SDCARD
+	if len(parts) >= 3 && parts[1] == "Volumes" {
+		return "/" + filepath.Join(parts[1], parts[2])
+	}
+	return ""
+}
+
+func ejectVolume(volPath string) error {
+	cmd := exec.Command("diskutil", "eject", volPath)
+	out, err := cmd.CombinedOutput()
+	fmt.Printf("[diskutil] %s\n", string(out))
+	return err
 }
 
 func copyFile(src, dst string) error {

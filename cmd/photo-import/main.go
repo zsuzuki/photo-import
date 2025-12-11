@@ -13,6 +13,8 @@ func main() {
 	dst := flag.String("dst", "", "Destination directory")
 	dry := flag.Bool("dry-run", false, "Show actions without copying")
 	parallel := flag.Int("parallel", 4, "Number of concurrent workers")
+	event := flag.String("event", "", "Event name to append to the date folder (optional)")
+	eject := flag.Bool("eject", false, "Eject the source volume after import")
 
 	flag.Parse()
 
@@ -25,6 +27,8 @@ func main() {
 		Dst:      *dst,
 		DryRun:   *dry,
 		Parallel: *parallel,
+		Event:    *event,
+		Eject:    *eject,
 	}
 
 	if err := importer.Run(opt); err != nil {
